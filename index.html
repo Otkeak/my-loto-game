@@ -4,38 +4,40 @@
 <meta charset="UTF-8">
 <title>Loto Pro</title>
 <style>
-body { font-family: Arial; max-width: 900px; margin: auto; padding: 20px; }
+body { font-family: Arial; max-width: 1000px; margin: auto; padding: 20px; }
 h2 { color: #333; }
-input, button { padding: 6px; margin: 4px; }
+input, button, select { padding: 6px; margin: 4px; }
 button { cursor: pointer; }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; }
 th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
 th { background: #f2f2f2; }
-.winner { color: green; font-weight: bold; }
-.lose { color: red; }
 .section { margin-top: 30px; }
+#numberDisplay { font-size: 40px; font-weight: bold; color: red; }
+.number-list { max-height: 150px; overflow-y: auto; border:1px solid #ccc; padding:10px;}
 </style>
 </head>
 <body>
 
 <h2>🎯 LOTO PRO</h2>
 
-<div>
+<!-- Thêm người -->
 <input type="text" id="name" placeholder="Tên người chơi">
-<input type="number" id="tickets" value="1" min="1">
 <button onclick="addPlayer()">Thêm</button>
-</div>
 
-<div>
+<br>
+
 <label>Tiền mỗi tờ:</label>
-<input type="number" id="money" value="10000" min="1">
-</div>
+<input type="number" id="money" value="10000">
 
-<div>
+<label>Thời gian đọc mỗi số (giây):</label>
+<input type="number" id="readTime" value="1" min="0.5" step="0.5">
+
+<br>
+
 <button onclick="startGame()">Bắt đầu</button>
+<button onclick="stopReading()">Dừng đọc số</button>
 <button onclick="endGame()">Kết thúc</button>
 <button onclick="resetAll()">Reset tất cả</button>
-</div>
 
 <div class="section">
 <h3>Danh sách người chơi</h3>
@@ -43,7 +45,8 @@ th { background: #f2f2f2; }
 <thead>
 <tr>
 <th>Tên</th>
-<th>Số tờ</th>
+<th>Số tờ (mỗi ván)</th>
+<th>Xóa</th>
 </tr>
 </thead>
 <tbody id="playerTable"></tbody>
@@ -51,17 +54,23 @@ th { background: #f2f2f2; }
 </div>
 
 <div class="section">
-<h3>Kết quả ván gần nhất</h3>
+<h3>Số đang đọc</h3>
+<div id="numberDisplay">--</div>
+<div class="number-list" id="allNumbers"></div>
+</div>
+
+<div class="section">
+<h3>Kết quả ván</h3>
 <div id="result"></div>
 </div>
 
 <div class="section">
-<h3>Lịch sử chơi</h3>
+<h3>Lịch sử</h3>
 <div id="history"></div>
 </div>
 
 <div class="section">
-<h3>🏆 Bảng xếp hạng (Tổng tiền)</h3>
+<h3>🏆 Bảng xếp hạng</h3>
 <table>
 <thead>
 <tr>
@@ -73,11 +82,27 @@ th { background: #f2f2f2; }
 </table>
 </div>
 
+<!-- Popup chọn người thắng -->
+<div id="winnerModal" style="display:none; position:fixed; 
+top:0; left:0; width:100%; height:100%; 
+background:rgba(0,0,0,0.5); 
+justify-content:center; align-items:center;">
+    <div style="background:white; padding:20px; border-radius:8px; width:300px;">
+        <h3>Chọn người thắng</h3>
+        <select id="winnerSelect" style="width:100%;"></select>
+        <br><br>
+        <button onclick="confirmWinner()">Xác nhận</button>
+        <button onclick="closeModal()">Hủy</button>
+    </div>
+</div>
+
 <script>
 let players = [];
 let history = JSON.parse(localStorage.getItem("lotoHistory")) || [];
 let ranking = JSON.parse(localStorage.getItem("lotoRanking")) || {};
 let numbers = [];
+let interval = null;
+let currentIndex = 0;
 
 function saveData() {
     localStorage.setItem("lotoHistory", JSON.stringify(history));
@@ -86,52 +111,109 @@ function saveData() {
 
 function addPlayer() {
     let name = document.getElementById("name").value.trim();
-    let tickets = parseInt(document.getElementById("tickets").value) || 1;
     if(!name) return alert("Nhập tên!");
-
-    players.push({ name, tickets });
+    players.push({ name });
     renderPlayers();
     document.getElementById("name").value = "";
 }
 
+function removePlayer(index){
+    players.splice(index,1);
+    renderPlayers();
+}
+
 function renderPlayers() {
     let html = "";
-    players.forEach(p => {
-        html += `<tr><td>${p.name}</td><td>${p.tickets}</td></tr>`;
+    players.forEach((p, index) => {
+        html += `
+        <tr>
+            <td>${p.name}</td>
+            <td>
+                <input type="number" min="1" value="1" id="ticket-${index}" style="width:60px">
+            </td>
+            <td>
+                <button onclick="removePlayer(${index})">Xóa</button>
+            </td>
+        </tr>`;
     });
     document.getElementById("playerTable").innerHTML = html;
 }
 
 function startGame() {
+    stopReading();
+
     numbers = Array.from({length: 90}, (_, i) => i + 1);
     numbers.sort(() => Math.random() - 0.5);
-    alert("Đã random 90 số không trùng!");
+
+    document.getElementById("allNumbers").innerHTML = numbers.join(", ");
+    currentIndex = 0;
+
+    let readTime = parseFloat(document.getElementById("readTime").value) * 1000;
+
+    interval = setInterval(() => {
+        if(currentIndex >= numbers.length){
+            stopReading();
+            return;
+        }
+        document.getElementById("numberDisplay").innerText = numbers[currentIndex];
+        currentIndex++;
+    }, readTime);
+}
+
+function stopReading(){
+    if(interval){
+        clearInterval(interval);
+        interval = null;
+    }
 }
 
 function endGame() {
     if(players.length < 2) return alert("Cần ít nhất 2 người!");
 
+    let select = document.getElementById("winnerSelect");
+    select.innerHTML = "";
+
+    players.forEach((p, index) => {
+        select.innerHTML += `<option value="${index}">${p.name}</option>`;
+    });
+
+    document.getElementById("winnerModal").style.display = "flex";
+}
+
+function closeModal(){
+    document.getElementById("winnerModal").style.display = "none";
+}
+
+function confirmWinner() {
+    let winnerIndex = parseInt(document.getElementById("winnerSelect").value);
+    closeModal();
+
     let money = parseInt(document.getElementById("money").value);
-    let winnerIndex = Math.floor(Math.random() * players.length);
     let winner = players[winnerIndex];
 
-    let totalLoserTickets = players
-        .filter((_, i) => i !== winnerIndex)
-        .reduce((sum, p) => sum + p.tickets, 0);
+    let totalLoserTickets = 0;
+    let ticketsArray = [];
+
+    players.forEach((p, index) => {
+        let t = parseInt(document.getElementById(`ticket-${index}`).value) || 1;
+        ticketsArray.push(t);
+        if(index !== winnerIndex) totalLoserTickets += t;
+    });
 
     let winnerMoney = totalLoserTickets * money;
 
-    let resultHTML = `<p class="winner">🏆 ${winner.name} thắng +${winnerMoney}</p>`;
+    let resultHTML = `<p style="color:green;font-weight:bold">
+    🏆 ${winner.name} thắng +${winnerMoney}</p>`;
 
-    players.forEach((p, i) => {
+    players.forEach((p, index) => {
         if(!ranking[p.name]) ranking[p.name] = 0;
 
-        if(i === winnerIndex) {
+        if(index === winnerIndex) {
             ranking[p.name] += winnerMoney;
         } else {
-            let lose = p.tickets * money;
+            let lose = ticketsArray[index] * money;
             ranking[p.name] -= lose;
-            resultHTML += `<p class="lose">${p.name} -${lose}</p>`;
+            resultHTML += `<p style="color:red">${p.name} -${lose}</p>`;
         }
     });
 
@@ -173,6 +255,8 @@ function resetAll() {
         history = [];
         ranking = {};
         document.getElementById("result").innerHTML = "";
+        document.getElementById("numberDisplay").innerText = "--";
+        document.getElementById("allNumbers").innerHTML = "";
         renderPlayers();
         renderHistory();
         renderRanking();
