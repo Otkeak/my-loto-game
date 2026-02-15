@@ -5,22 +5,19 @@
 <title>Loto Pro</title>
 <style>
 body { font-family: Arial; max-width: 1000px; margin: auto; padding: 20px; }
-h2 { color: #333; }
 input, button, select { padding: 6px; margin: 4px; }
-button { cursor: pointer; }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; }
 th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
 th { background: #f2f2f2; }
 .section { margin-top: 30px; }
-#numberDisplay { font-size: 40px; font-weight: bold; color: red; }
-.number-list { max-height: 150px; overflow-y: auto; border:1px solid #ccc; padding:10px;}
+#numberDisplay { font-size: 50px; font-weight: bold; color: red; }
+.number-list { max-height: 120px; overflow-y: auto; border:1px solid #ccc; padding:10px;}
 </style>
 </head>
 <body>
 
 <h2>🎯 LOTO PRO</h2>
 
-<!-- Thêm người -->
 <input type="text" id="name" placeholder="Tên người chơi">
 <button onclick="addPlayer()">Thêm</button>
 
@@ -45,7 +42,7 @@ th { background: #f2f2f2; }
 <thead>
 <tr>
 <th>Tên</th>
-<th>Số tờ (mỗi ván)</th>
+<th>Số tờ</th>
 <th>Xóa</th>
 </tr>
 </thead>
@@ -60,7 +57,7 @@ th { background: #f2f2f2; }
 </div>
 
 <div class="section">
-<h3>Kết quả ván</h3>
+<h3>Kết quả</h3>
 <div id="result"></div>
 </div>
 
@@ -104,6 +101,14 @@ let numbers = [];
 let interval = null;
 let currentIndex = 0;
 
+function speakNumber(num){
+    window.speechSynthesis.cancel();
+    let utter = new SpeechSynthesisUtterance(num.toString());
+    utter.lang = "vi-VN";
+    utter.rate = 1;
+    window.speechSynthesis.speak(utter);
+}
+
 function saveData() {
     localStorage.setItem("lotoHistory", JSON.stringify(history));
     localStorage.setItem("lotoRanking", JSON.stringify(ranking));
@@ -128,12 +133,8 @@ function renderPlayers() {
         html += `
         <tr>
             <td>${p.name}</td>
-            <td>
-                <input type="number" min="1" value="1" id="ticket-${index}" style="width:60px">
-            </td>
-            <td>
-                <button onclick="removePlayer(${index})">Xóa</button>
-            </td>
+            <td><input type="number" min="1" value="1" id="ticket-${index}" style="width:60px"></td>
+            <td><button onclick="removePlayer(${index})">Xóa</button></td>
         </tr>`;
     });
     document.getElementById("playerTable").innerHTML = html;
@@ -146,6 +147,7 @@ function startGame() {
     numbers.sort(() => Math.random() - 0.5);
 
     document.getElementById("allNumbers").innerHTML = numbers.join(", ");
+    document.getElementById("result").innerHTML = "";
     currentIndex = 0;
 
     let readTime = parseFloat(document.getElementById("readTime").value) * 1000;
@@ -155,7 +157,9 @@ function startGame() {
             stopReading();
             return;
         }
-        document.getElementById("numberDisplay").innerText = numbers[currentIndex];
+        let num = numbers[currentIndex];
+        document.getElementById("numberDisplay").innerText = num;
+        speakNumber(num);
         currentIndex++;
     }, readTime);
 }
@@ -165,14 +169,20 @@ function stopReading(){
         clearInterval(interval);
         interval = null;
     }
+    window.speechSynthesis.cancel();
 }
 
 function endGame() {
+    stopReading();
+
+    numbers = [];
+    document.getElementById("allNumbers").innerHTML = "";
+    document.getElementById("numberDisplay").innerText = "--";
+
     if(players.length < 2) return alert("Cần ít nhất 2 người!");
 
     let select = document.getElementById("winnerSelect");
     select.innerHTML = "";
-
     players.forEach((p, index) => {
         select.innerHTML += `<option value="${index}">${p.name}</option>`;
     });
@@ -249,18 +259,18 @@ function renderRanking() {
 }
 
 function resetAll() {
-    if(confirm("Xóa toàn bộ dữ liệu?")) {
-        localStorage.clear();
-        players = [];
-        history = [];
-        ranking = {};
-        document.getElementById("result").innerHTML = "";
-        document.getElementById("numberDisplay").innerText = "--";
-        document.getElementById("allNumbers").innerHTML = "";
-        renderPlayers();
-        renderHistory();
-        renderRanking();
-    }
+    stopReading();
+    localStorage.clear();
+    players = [];
+    history = [];
+    ranking = {};
+    numbers = [];
+    document.getElementById("numberDisplay").innerText = "--";
+    document.getElementById("allNumbers").innerHTML = "";
+    document.getElementById("result").innerHTML = "";
+    renderPlayers();
+    renderHistory();
+    renderRanking();
 }
 
 renderHistory();
