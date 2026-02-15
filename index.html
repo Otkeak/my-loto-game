@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Loto Pro</title>
+<style>
+body { font-family: Arial; max-width: 900px; margin: auto; padding: 20px; }
+h2 { color: #333; }
+input, button { padding: 6px; margin: 4px; }
+button { cursor: pointer; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+th { background: #f2f2f2; }
+.winner { color: green; font-weight: bold; }
+.lose { color: red; }
+.section { margin-top: 30px; }
+</style>
+</head>
+<body>
+
+<h2>🎯 LOTO PRO</h2>
+
+<div>
+<input type="text" id="name" placeholder="Tên người chơi">
+<input type="number" id="tickets" value="1" min="1">
+<button onclick="addPlayer()">Thêm</button>
+</div>
+
+<div>
+<label>Tiền mỗi tờ:</label>
+<input type="number" id="money" value="10000" min="1">
+</div>
+
+<div>
+<button onclick="startGame()">Bắt đầu</button>
+<button onclick="endGame()">Kết thúc</button>
+<button onclick="resetAll()">Reset tất cả</button>
+</div>
+
+<div class="section">
+<h3>Danh sách người chơi</h3>
+<table>
+<thead>
+<tr>
+<th>Tên</th>
+<th>Số tờ</th>
+</tr>
+</thead>
+<tbody id="playerTable"></tbody>
+</table>
+</div>
+
+<div class="section">
+<h3>Kết quả ván gần nhất</h3>
+<div id="result"></div>
+</div>
+
+<div class="section">
+<h3>Lịch sử chơi</h3>
+<div id="history"></div>
+</div>
+
+<div class="section">
+<h3>🏆 Bảng xếp hạng (Tổng tiền)</h3>
+<table>
+<thead>
+<tr>
+<th>Tên</th>
+<th>Tổng tiền</th>
+</tr>
+</thead>
+<tbody id="ranking"></tbody>
+</table>
+</div>
+
+<script>
+let players = [];
+let history = JSON.parse(localStorage.getItem("lotoHistory")) || [];
+let ranking = JSON.parse(localStorage.getItem("lotoRanking")) || {};
+let numbers = [];
+
+function saveData() {
+    localStorage.setItem("lotoHistory", JSON.stringify(history));
+    localStorage.setItem("lotoRanking", JSON.stringify(ranking));
+}
+
+function addPlayer() {
+    let name = document.getElementById("name").value.trim();
+    let tickets = parseInt(document.getElementById("tickets").value) || 1;
+    if(!name) return alert("Nhập tên!");
+
+    players.push({ name, tickets });
+    renderPlayers();
+    document.getElementById("name").value = "";
+}
+
+function renderPlayers() {
+    let html = "";
+    players.forEach(p => {
+        html += `<tr><td>${p.name}</td><td>${p.tickets}</td></tr>`;
+    });
+    document.getElementById("playerTable").innerHTML = html;
+}
+
+function startGame() {
+    numbers = Array.from({length: 90}, (_, i) => i + 1);
+    numbers.sort(() => Math.random() - 0.5);
+    alert("Đã random 90 số không trùng!");
+}
+
+function endGame() {
+    if(players.length < 2) return alert("Cần ít nhất 2 người!");
+
+    let money = parseInt(document.getElementById("money").value);
+    let winnerIndex = Math.floor(Math.random() * players.length);
+    let winner = players[winnerIndex];
+
+    let totalLoserTickets = players
+        .filter((_, i) => i !== winnerIndex)
+        .reduce((sum, p) => sum + p.tickets, 0);
+
+    let winnerMoney = totalLoserTickets * money;
+
+    let resultHTML = `<p class="winner">🏆 ${winner.name} thắng +${winnerMoney}</p>`;
+
+    players.forEach((p, i) => {
+        if(!ranking[p.name]) ranking[p.name] = 0;
+
+        if(i === winnerIndex) {
+            ranking[p.name] += winnerMoney;
+        } else {
+            let lose = p.tickets * money;
+            ranking[p.name] -= lose;
+            resultHTML += `<p class="lose">${p.name} -${lose}</p>`;
+        }
+    });
+
+    history.push({
+        time: new Date().toLocaleString(),
+        winner: winner.name,
+        amount: winnerMoney
+    });
+
+    saveData();
+    renderHistory();
+    renderRanking();
+    document.getElementById("result").innerHTML = resultHTML;
+}
+
+function renderHistory() {
+    let html = "";
+    history.slice().reverse().forEach(h => {
+        html += `<p>${h.time} - ${h.winner} thắng ${h.amount}</p>`;
+    });
+    document.getElementById("history").innerHTML = html;
+}
+
+function renderRanking() {
+    let sorted = Object.entries(ranking)
+        .sort((a,b) => b[1] - a[1]);
+
+    let html = "";
+    sorted.forEach(([name, money]) => {
+        html += `<tr><td>${name}</td><td>${money}</td></tr>`;
+    });
+    document.getElementById("ranking").innerHTML = html;
+}
+
+function resetAll() {
+    if(confirm("Xóa toàn bộ dữ liệu?")) {
+        localStorage.clear();
+        players = [];
+        history = [];
+        ranking = {};
+        document.getElementById("result").innerHTML = "";
+        renderPlayers();
+        renderHistory();
+        renderRanking();
+    }
+}
+
+renderHistory();
+renderRanking();
+</script>
+
+</body>
+</html>
